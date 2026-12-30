@@ -1,5 +1,8 @@
 # AvioWeave Sound Forge
 
+<img src="icon.svg" width="72" height="72" alt="icon" align="right">
+
+
 A browser sound-effects generator for AvioWeave, in the spirit of sfxr/bfxr but aimed at aviation and sim sounds.
 
 Part of the [AvioWeave](https://github.com/avioweave) family.
