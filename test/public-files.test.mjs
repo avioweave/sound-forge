@@ -13,6 +13,16 @@ test('docs/ exists with the Pages demo entrypoints', () => {
   assert.ok(fs.existsSync(path.join(repoRoot, 'docs/.nojekyll')), 'Pages must not run Jekyll on docs/');
 });
 
+test('favicon is served from inside docs/, not a cross-boundary ../icon.svg', () => {
+  // Pages publishes docs/ as the site ROOT, so a relative "../icon.svg" in
+  // docs/index.html resolves OUTSIDE the published tree (the org root, not
+  // this repo) and 404s / shows the wrong icon. Mirror the icon into docs/.
+  const html = fs.readFileSync(path.join(repoRoot, 'docs/index.html'), 'utf8');
+  assert.doesNotMatch(html, /href="\.\.\/icon\.svg"/);
+  assert.match(html, /href="\.\/icon\.svg"/);
+  assert.ok(fs.existsSync(path.join(repoRoot, 'docs/icon.svg')));
+});
+
 test('index.html loads demo.js and never references a real audio file', () => {
   const html = fs.readFileSync(path.join(repoRoot, 'docs/index.html'), 'utf8');
   assert.match(html, /src="\.\/demo\.js"/);
