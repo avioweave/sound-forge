@@ -36,3 +36,13 @@ test('every preset actually renders to non-silent audio', () => {
     assert.ok(peakAmplitude(buf) > 0.01, `${preset.id} rendered near-silent audio`);
   }
 });
+
+test('game and interface presets are distinct from each other and the aviation sounds', () => {
+  for (const id of ['jump', 'hit', 'explosion', 'powerup', 'coin', 'laser', 'ui-click']) {
+    assert.equal(getPreset(id).category, id === 'ui-click' ? 'interface' : 'game');
+  }
+  const sounds = PRESETS.map(({ params }) => Buffer.from(renderBuffer(params).buffer));
+  for (let i = 0; i < sounds.length; i++) {
+    assert.ok(sounds[i].length > 0 && !sounds.slice(0, i).some(b => b.equals(sounds[i])), PRESETS[i].id);
+  }
+});

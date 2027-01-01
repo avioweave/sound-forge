@@ -5,10 +5,7 @@
 //
 // This is the sfxr/bfxr-style parametric model: one oscillator (or noise
 // source) run through an amplitude envelope (ADSR) and an optional one-pole
-// low-pass filter, with simple pitch sweep/vibrato — re-tuned by the preset
-// parameter sets in presets.js toward mechanical/aviation sounds (switch
-// clicks, dial detents, clunks, servo whines, warning tones) rather than
-// retro game "explosion/laser/powerup" sounds.
+// low-pass filter, with simple pitch sweep and vibrato.
 
 /** Small deterministic LCG (no Math.random) so a seeded noise burst renders
  * identically every time — needed for reproducible export + tests. */
@@ -44,12 +41,18 @@ export function oscillatorSample(waveform, phase, rng) {
 
 /** Linear ADSR envelope value (0..1) at time `t` seconds into a sound of
  * total `duration` seconds. attack/decay/release are seconds; sustain is a
- * 0..1 level held between decay and the release tail. Clamped so a
- * misconfigured preset (attack+decay+release > duration) degrades
- * gracefully instead of going negative. */
+ * 0..1 level held between decay and the release tail. If the stages
+ * exceed duration, scale them together so the release still finishes. */
 export function adsrGainAt(t, { attack, decay, sustain, release }, duration) {
-  if (t < 0) return 0;
-  const releaseStart = Math.max(duration - release, attack + decay);
+  if (t < 0 || t >= duration) return 0;
+  const total = attack + decay + release;
+  if (total > duration) {
+    const scale = duration / total;
+    attack *= scale;
+    decay *= scale;
+    release *= scale;
+  }
+  const releaseStart = duration - release;
   if (t < attack) {
     return attack <= 0 ? 1 : t / attack;
   }
@@ -60,11 +63,7 @@ export function adsrGainAt(t, { attack, decay, sustain, release }, duration) {
   if (t < releaseStart) {
     return sustain;
   }
-  if (t < duration) {
-    const relT = release <= 0 ? 1 : (t - releaseStart) / release;
-    return sustain * (1 - relT);
-  }
-  return 0;
+  return sustain * (duration - t) / release;
 }
 
 /** Linear pitch sweep: base frequency plus a ramp toward (base + sweepHz)

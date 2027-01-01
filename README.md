@@ -2,72 +2,83 @@
 
 <img src="icon.svg" width="72" height="72" alt="icon" align="right">
 
+[Open the live demo](https://avioweave.github.io/sound-forge/) to design sound effects in your browser.
+Sound Forge is an sfxr-style parametric synth for flight simulators, games and interfaces.
+It belongs to the [AvioWeave](https://github.com/avioweave) family.
 
-A browser sound-effects generator for AvioWeave, in the spirit of sfxr/bfxr but aimed at aviation and sim sounds.
+## Design a sound
 
-Part of the [AvioWeave](https://github.com/avioweave) family.
+Choose one of 14 starting presets. Selecting a preset again restores its original settings.
 
-## Vision
-sfxr-style parametric synthesis (oscillators, envelopes, filters, noise) re-tuned for the kinds of sounds
-[Sounds](https://github.com/avioweave/sounds) needs that are hard to license or record well: switch clicks,
-dial detents vs. smooth sweeps, mechanical clunks, servo whines, warning tones. Exports to Sounds' catalog
-format directly. A generation tool, not a sample library — Sounds is the library, this is how new entries
-get made when a real recording isn't practical or licensable.
+| Group | Presets |
+| --- | --- |
+| Switches and mechanisms | Switch click, Dial detent, Dial smooth sweep, Mechanical clunk, Servo whine |
+| Alerts | Warning tone (master caution), Gear/configuration horn |
+| Games | Jump, Hit, Explosion, Power-up, Coin / pickup, Laser |
+| Interface | UI click |
 
-## Demo
+Adjust the waveform, frequency, duration, attack, decay, sustain, release, pitch sweep,
+vibrato rate and depth, low-pass cutoff and noise mix. A cutoff of 0 disables the filter.
+If attack, decay and release exceed the duration, the synth shortens them proportionally.
 
-**[Live demo →](https://avioweave.github.io/sound-forge/)** — a working parametric sound designer: pick one
-of seven starting presets (switch click, dial detent, dial smooth sweep, mechanical clunk, servo whine,
-warning tone, gear/configuration horn), tweak waveform/envelope/sweep/filter/noise sliders, preview the
-result, and export it as a WAV file or as a catalog JSON entry for the sibling `Sounds` repo.
+- **Play** previews the current waveform through Web Audio.
+- **Mutate** nudges nonzero sliders by up to 10% of their value, with a minimum change of
+  one step. It keeps the waveform and noise seed.
+- **Randomize** picks a waveform, new slider settings and a new noise seed.
 
-Source: `src/` is the small Node-testable library (pure oscillator/envelope/filter math, WAV encoding,
-catalog-entry shaping — no Web Audio, no DOM); `docs/` is the GitHub Pages demo, which vendors flat copies
-of those same modules (`docs/vendor/`) so the published site has no cross-boundary imports and the live
-preview/export path runs through the *exact same* render function the library ships.
+Editing, mutating or randomizing clears the preset selection and marks exports as custom.
 
-Tests: `npm test` (`node --test`, 38 cases covering the oscillator/envelope/filter math, every preset
-actually rendering non-silent audio, WAV encode/decode round-tripping, and catalog-entry shaping) and
-`npm run test:browser` (headless Playwright against the live demo page, 16 checks: preset switching,
-slider control, a real `AudioBuffer` getting created and started on Play with genuinely non-silent sample
-data, the waveform-preview canvas drawing, randomize, both export buttons producing real RIFF/WAVE bytes
-and a schema-versioned catalog JSON file, and no third-party audio-file network requests).
+## Export a sound
 
-### Audio provenance
+**Export WAV** downloads mono 16-bit PCM at 44.1 kHz. The waveform display, playback and WAV
+encoder share one rendered sample buffer. Web Audio resamples for the output device as needed.
 
-**Every sound is synthesized live** by a pure, dependency-free render function (`src/synth.js`): one
-oscillator (sine/square/sawtooth/triangle/noise) with linear ADSR envelope, optional linear pitch sweep
-and vibrato, an optional noise layer blended in, and a one-pole low-pass filter — no sample playback. The
-browser demo pours that same `Float32Array` into a Web Audio `AudioBuffer` for the Play button and into a
-16-bit PCM WAV for the Export WAV button, so the live preview and the exported file are provably the same
-render, not two independent code paths.
+**Export catalog JSON** downloads a Sound Forge recipe. The version 1 file contains
+`schemaVersion` and a `sounds` array with one entry. Each entry includes an ID, name,
+category, tags, generator, schema version, sample rate and synth parameters including the seed.
+To regenerate an exported sound from the repository root with Node.js, save the file as
+`switch-click.catalog.json` and run this example as an ES module.
 
-No audio *files* (sampled, recorded, or third-party) are loaded, fetched, or shipped anywhere in this
-repo — checked by `test/public-files.test.mjs`, which fails the suite if any `.mp3/.wav/.ogg/.m4a/.flac`
-file is ever committed, or if `demo.js` ever fetches or `decodeAudioData`s one.
+```js
+import { readFileSync, writeFileSync } from 'node:fs';
+import { renderBuffer, encodeWav } from './src/index.js';
 
-### Proposed catalog export format
-
-`Sounds` (the sibling library repo) has no committed catalog schema yet — it's still vision-stage. Until
-it publishes one, Sound Forge exports a self-describing JSON shape (`src/catalog.js`) with everything
-needed to regenerate the exact sound again, not just an opaque reference:
-
-```json
-{
-  "schemaVersion": 1,
-  "sounds": [
-    {
-      "schemaVersion": 1,
-      "id": "switch-click",
-      "name": "Switch click",
-      "category": "switch",
-      "tags": [],
-      "generatedBy": "sound-forge",
-      "sampleRate": 44100,
-      "params": { "waveform": "square", "frequency": 1400, "duration": 0.06, "...": "..." }
-    }
-  ]
-}
+const catalog = JSON.parse(readFileSync('switch-click.catalog.json', 'utf8'));
+const { params, sampleRate } = catalog.sounds[0];
+const samples = renderBuffer(params, sampleRate);
+writeFileSync('regenerated.wav', new Uint8Array(encodeWav(samples, sampleRate)));
 ```
 
-When `Sounds` defines its own real schema, reconcile this against it rather than assuming it matches.
+The demo has no JSON import control. The sibling [Sounds](https://github.com/avioweave/sounds)
+library uses JavaScript catalog entries with build functions. Integrating a Sound Forge recipe
+there requires an adapter.
+
+## Audio provenance
+
+The dependency-free renderer in `src/synth.js` generates every sample from a sine, square,
+sawtooth, triangle or noise oscillator, an amplitude envelope, optional pitch sweep and
+vibrato, seeded noise and a one-pole low-pass filter. No recorded audio or external samples
+are shipped or fetched. The demo lives in `docs/`. Keep the copies in `docs/vendor/`
+aligned with the library modules in `src/` when changing them.
+
+## Development
+
+Use Node.js 20 or later. Playwright is a development dependency for browser tests only.
+
+```sh
+npm ci
+npm test
+npx playwright install chromium
+python3 -m http.server 8000 --directory docs
+```
+
+Run the browser test from another terminal. With no URL it targets the local server.
+
+```sh
+npm run test:browser
+npm run test:browser -- https://avioweave.github.io/sound-forge/
+```
+
+The headless Chromium test checks native Web Audio playback, slider values, the canvas,
+the favicon and actual WAV and JSON downloads. It fails on console errors, uncaught page
+errors, HTTP errors and requests for sampled audio. See [AUDIT.md](AUDIT.md) for the audit findings.

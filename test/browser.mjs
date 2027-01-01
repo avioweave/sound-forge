@@ -1,167 +1,157 @@
-// Headless browser smoke test for the Sound Forge demo (docs/index.html).
-// Web Audio is mocked (no real audio hardware in headless Chromium) but we
-// still exercise the real demo.js: preset switching, play (renders a real
-// AudioBuffer via the pure synth engine), randomize, waveform canvas draw,
-// and both export buttons (WAV bytes + catalog JSON), using the demo's own
-// vendor copies of the pure render/encode functions — not a reimplementation.
-//
-//   node test/browser.mjs http://127.0.0.1:PORT/ [screenshot-dir]
-import { createRequire } from 'node:module';
-import { mkdirSync } from 'node:fs';
-
-const require = createRequire(import.meta.url);
-const { chromium } = require('playwright');
+// Run against a local docs/ server or the deployed Pages URL.
+import assert from 'node:assert/strict';
+import { mkdir, readFile } from 'node:fs/promises';
+import { chromium } from 'playwright';
+import { PRESETS, decodeWav, renderBuffer, peakAmplitude } from '../src/index.js';
 
 const base = process.argv[2] || 'http://127.0.0.1:8000/';
-const shots = process.argv[3] || '';
-if (shots) mkdirSync(shots, { recursive: true });
+const shots = process.argv[3];
+if (shots) await mkdir(shots, { recursive: true });
 
-let passed = 0;
-let failed = 0;
-function check(name, cond, extra = '') {
-  if (cond) {
-    passed++;
-    console.log('ok   ' + name);
-  } else {
-    failed++;
-    console.log('FAIL ' + name + (extra ? ' :: ' + extra : ''));
-  }
-}
-
-// Minimal Web Audio mock: real AudioBuffer storage so copyToChannel/getChannelData
-// actually work (the demo checks real rendered sample data), but no real
-// audio hardware output.
-const MOCKS = `
-(() => {
-  window.__audio = { buffersCreated: 0, sourcesStarted: 0, ctxCreated: 0, lastSamples: null };
-  class FakeAudioBuffer {
-    constructor(numCh, length, sampleRate) {
-      this.numberOfChannels = numCh;
-      this.length = length;
-      this.sampleRate = sampleRate;
-      this._data = [new Float32Array(length)];
-    }
-    copyToChannel(arr, ch) { this._data[ch].set(arr); }
-    getChannelData(ch) { return this._data[ch]; }
-  }
-  class Node { connect() { return this; } disconnect() {} }
-  class FakeSource extends Node {
-    constructor() { super(); this.buffer = null; this.onended = null; }
-    start() {
-      window.__audio.sourcesStarted++;
-      window.__audio.lastSamples = this.buffer ? this.buffer.getChannelData(0).slice() : null;
-      if (this.onended) setTimeout(() => this.onended(), 20);
-    }
-    stop() {}
-  }
-  class FakeCtx {
-    constructor() { window.__audio.ctxCreated++; this.state = 'running'; this.sampleRate = 44100; this.destination = new Node(); }
-    get currentTime() { return performance.now() / 1000; }
-    resume() { this.state = 'running'; return Promise.resolve(); }
-    createBuffer(ch, length, rate) { window.__audio.buffersCreated++; return new FakeAudioBuffer(ch, length, rate); }
-    createBufferSource() { return new FakeSource(); }
-  }
-  window.AudioContext = FakeCtx;
-  window.webkitAudioContext = FakeCtx;
-})();`;
-
-async function main() {
-  const browser = await chromium.launch();
-  const page = await browser.newPage({ viewport: { width: 900, height: 800 } });
-  page.on('pageerror', (e) => console.log('PAGEERROR', e.message));
-  page.on('console', (m) => { if (m.type() === 'error') console.log('CONSOLE ERROR', m.text()); });
-
-  await page.addInitScript(MOCKS);
-  await page.goto(base, { waitUntil: 'load' });
-
-  check('demo hook exists', await page.evaluate(() => typeof window.__soundForgeDemo === 'object'));
-
-  const presetButtons = await page.$$('.preset-btn');
-  check('preset buttons rendered', presetButtons.length >= 6, `got ${presetButtons.length}`);
-
-  const initialPreset = await page.evaluate(() => window.__soundForgeDemo.getPresetId());
-  check('default preset is set', typeof initialPreset === 'string' && initialPreset.length > 0);
-
-  // Waveform canvas should have drawn a real line for the initial preset.
-  const drewInitial = await page.evaluate(() => {
-    const canvas = document.getElementById('viz');
-    const ctx = canvas.getContext('2d');
-    const data = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
-    for (let i = 0; i < data.length; i += 4) {
-      if (data[i] > 10 || data[i + 1] > 10 || data[i + 2] > 10) return true;
-    }
-    return false;
-  });
-  check('waveform preview canvas drew something for the default preset', drewInitial);
-
-  // Switch preset via the real UI click.
-  await presetButtons[2].click();
-  const afterClickPreset = await page.evaluate(() => window.__soundForgeDemo.getPresetId());
-  check('clicking a preset button switches to it', afterClickPreset !== initialPreset);
-
-  // Move a slider via the real control, confirm params actually changed.
-  const freqBefore = await page.evaluate(() => window.__soundForgeDemo.getParams().frequency);
-  const freqInput = await page.$('.control[data-key="frequency"] input');
-  await freqInput.evaluate((el) => { el.value = '2500'; el.dispatchEvent(new Event('input', { bubbles: true })); });
-  const freqAfter = await page.evaluate(() => window.__soundForgeDemo.getParams().frequency);
-  check('dragging the frequency slider updates params', freqAfter === 2500 && freqAfter !== freqBefore, `${freqBefore} -> ${freqAfter}`);
-
-  // Play: a real AudioBuffer should get created and a source started with
-  // genuinely non-silent sample data (proves renderBuffer actually ran).
-  await page.click('#playBtn');
-  await page.waitForTimeout(100);
-  const playState = await page.evaluate(() => ({
-    buffersCreated: window.__audio.buffersCreated,
-    sourcesStarted: window.__audio.sourcesStarted,
-    audioState: window.__soundForgeDemo.getAudioState(),
-    peak: window.__audio.lastSamples ? Math.max(...window.__audio.lastSamples.map(Math.abs)) : 0,
-  }));
-  check('play creates a real AudioBuffer', playState.buffersCreated > 0, JSON.stringify(playState));
-  check('play starts a buffer source', playState.sourcesStarted > 0);
-  check('audio context is running', playState.audioState === 'running');
-  check('rendered buffer is non-silent (synthesis actually ran)', playState.peak > 0.05, JSON.stringify(playState));
-
-  if (shots) await page.screenshot({ path: `${shots}/preview.png` });
-
-  // Randomize changes params and redraws.
-  const beforeRandom = await page.evaluate(() => JSON.stringify(window.__soundForgeDemo.getParams()));
-  await page.click('#randomizeBtn');
-  const afterRandom = await page.evaluate(() => JSON.stringify(window.__soundForgeDemo.getParams()));
-  check('randomize button changes params', beforeRandom !== afterRandom);
-  const presetAfterRandom = await page.evaluate(() => window.__soundForgeDemo.getPresetId());
-  check('randomize clears the active preset selection', presetAfterRandom === null);
-
-  // Export WAV: call through the real hook (download() in a headless page
-  // has no click-through UI to verify, so we verify the underlying bytes).
-  const wavInfo = await page.evaluate(() => {
-    const buf = window.__soundForgeDemo.exportWav();
-    const view = new DataView(buf);
-    const riff = String.fromCharCode(view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3));
-    return { byteLength: buf.byteLength, riff };
-  });
-  check('exportWav produces a real RIFF WAV buffer', wavInfo.riff === 'RIFF' && wavInfo.byteLength > 44, JSON.stringify(wavInfo));
-
-  // Export catalog JSON: real reproducible params come back out, wrapped in
-  // the versioned catalog-FILE shape (schemaVersion + a `sounds` array —
-  // see src/catalog.js toCatalogFile), not a bare entry.
-  const catalog = await page.evaluate(() => window.__soundForgeDemo.exportJson());
-  const entry = catalog.sounds && catalog.sounds[0];
-  check('exportJson returns a schema-versioned catalog file with one entry', catalog.schemaVersion === 1 && entry && entry.generatedBy === 'sound-forge', JSON.stringify(catalog));
-  check('exported catalog entry params match the live params', JSON.stringify(entry.params) === JSON.stringify(await page.evaluate(() => window.__soundForgeDemo.getParams())));
-
-  check('no third-party audio file requests were made', await page.evaluate(() => {
-    return performance.getEntriesByType('resource').every((r) => !/\.(mp3|wav|ogg|m4a|flac)$/i.test(r.name));
-  }));
-
-  if (shots) await page.screenshot({ path: `${shots}/after-randomize.png` });
-
-  await browser.close();
-
-  console.log(`\n${passed} passed, ${failed} failed`);
-  if (failed > 0) process.exit(1);
-}
-
-main().catch((e) => {
-  console.error(e);
-  process.exit(1);
+const browser = await chromium.launch();
+const page = await browser.newPage({ viewport: { width: 900, height: 800 } });
+const errors = [];
+page.on('pageerror', error => errors.push(error.message));
+page.on('console', msg => {
+  if (msg.type() === 'error') errors.push(msg.text());
 });
+page.on('response', res => {
+  if (res.status() >= 400) errors.push(`${res.status()} ${res.url()}`);
+});
+page.on('request', req => {
+  if (/\.(mp3|wav|ogg|m4a|flac|aac)$/i.test(new URL(req.url()).pathname)) {
+    errors.push(`Unexpected audio request: ${req.url()}`);
+  }
+});
+
+async function download(button) {
+  const [file] = await Promise.all([page.waitForEvent('download'), page.click(button)]);
+  return { name: file.suggestedFilename(), bytes: await readFile(await file.path()) };
+}
+
+async function checkControls(id) {
+  const state = await page.evaluate(() => {
+    const demo = window.__soundForgeDemo;
+    const params = demo.getParams();
+    const mismatches = [];
+    for (const label of document.querySelectorAll('.control')) {
+      const key = label.dataset.key;
+      const value = String(params[key] ?? 0);
+      if (label.querySelector('input, select').value !== value ||
+          label.querySelector('output').value !== value) mismatches.push(key);
+    }
+    return {
+      params, mismatches, id: demo.getPresetId(),
+      active: document.querySelector('.preset-btn.active strong')?.textContent,
+    };
+  });
+  assert.equal(state.id, id);
+  assert.equal(state.active, PRESETS.find(p => p.id === id)?.name);
+  assert.deepEqual(state.mismatches, [], `Controls disagree with params for ${id}`);
+  return state.params;
+}
+
+async function checkPlaybackAndDownloads(id, params) {
+  await page.click('#playBtn');
+  await page.waitForFunction(() => window.__source?.context.state === 'running');
+  const preview = await page.evaluate(() => {
+    const { buffer, context } = window.__source;
+    return { outputRate: context.sampleRate, rate: buffer.sampleRate, samples: Array.from(buffer.getChannelData(0)) };
+  });
+  assert.equal(preview.outputRate, 48000);
+  assert.equal(preview.rate, 44100);
+  assert.ok(peakAmplitude(preview.samples) > 0);
+
+  const wav = await download('#exportWavBtn');
+  assert.equal(wav.name, (id || 'custom-sound') + '.wav');
+  assert.equal(wav.bytes.readUInt16LE(20), 1); // PCM
+  assert.equal(wav.bytes.readUInt16LE(22), 1); // mono
+  assert.equal(wav.bytes.readUInt16LE(34), 16);
+  assert.equal(wav.bytes.length, 44 + preview.samples.length * 2);
+  const decoded = decodeWav(Uint8Array.from(wav.bytes).buffer);
+  assert.equal(decoded.sampleRate, preview.rate);
+  assert.equal(decoded.samples.length, preview.samples.length);
+  assert.ok(decoded.samples.every((v, i) => Math.abs(v - preview.samples[i]) <= 1 / 32767));
+
+  const json = await download('#exportJsonBtn');
+  const catalog = JSON.parse(json.bytes);
+  assert.equal(catalog.schemaVersion, 1);
+  assert.equal(catalog.sounds.length, 1);
+  const [entry] = catalog.sounds;
+  assert.equal(entry.generatedBy, 'sound-forge');
+  if (id) assert.equal(entry.id, id);
+  else assert.match(entry.id, /^custom-\d+$/);
+  assert.equal(json.name, entry.id + '.catalog.json');
+  assert.deepEqual(entry.params, params);
+  assert.equal(entry.sampleRate, preview.rate);
+  const regenerated = renderBuffer(entry.params, entry.sampleRate);
+  assert.equal(regenerated.length, preview.samples.length);
+  assert.ok(regenerated.every((v, i) => Math.abs(v - preview.samples[i]) < 1e-6));
+  console.log('ok  playback, WAV and recipe', entry.id);
+}
+
+try {
+  // Exercise native Web Audio at a different output rate from the WAV.
+  // Observe each started source while letting Chromium play it normally.
+  await page.addInitScript(() => {
+    window.AudioContext = class extends AudioContext {
+      constructor() { super({ sampleRate: 48000 }); }
+    };
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      start.apply(this, args);
+      window.__source = this;
+    };
+  });
+  await page.goto(base);
+  assert.equal(await page.evaluate(async () => (await fetch(document.querySelector('link[rel=icon]').href)).status), 200);
+  await checkControls(PRESETS[0].id);
+  assert.deepEqual(await page.locator('.preset-btn strong').allTextContents(), PRESETS.map(p => p.name));
+  const waveform = await page.evaluate(() => {
+    const canvas = document.querySelector('#viz');
+    const { width, height } = canvas;
+    const pixels = canvas.getContext('2d').getImageData(0, 0, width, height).data;
+    let peak = 0, tail = 0;
+    for (let i = 0; i < width * height; i++) {
+      if (pixels[4 * i + 1] < 100) continue; // cyan trace, excluding background
+      const distance = Math.abs(Math.floor(i / width) - height / 2);
+      peak = Math.max(peak, distance);
+      if (i % width >= width - 5) tail = Math.max(tail, distance);
+    }
+    return { peak, tail };
+  });
+  assert.ok(waveform.peak > 20 && waveform.tail <= 2, 'Switch click should show its full decay');
+  if (shots) await page.screenshot({ path: `${shots}/preview.png`, fullPage: true });
+
+  for (const preset of PRESETS) {
+    await page.getByText(preset.name, { exact: true }).click();
+    const params = await checkControls(preset.id);
+    assert.deepEqual(params, preset.params);
+    await checkPlaybackAndDownloads(preset.id, params);
+  }
+
+  await page.locator('[data-key="frequency"] input').press('End');
+  const edited = await checkControls(null);
+  assert.equal(edited.frequency, 4000);
+  await checkPlaybackAndDownloads(null, edited);
+
+  await page.getByText('Laser', { exact: true }).click();
+  const laser = await checkControls('laser');
+  await page.click('#mutateBtn');
+  const mutated = await checkControls(null);
+  assert.equal(mutated.waveform, laser.waveform);
+  assert.equal(mutated.seed, laser.seed);
+  assert.notEqual(mutated.duration, laser.duration);
+  await checkPlaybackAndDownloads(null, mutated);
+
+  await page.click('#randomizeBtn');
+  const random = await checkControls(null);
+  assert.notDeepEqual(random, mutated);
+  await checkPlaybackAndDownloads(null, random);
+  if (shots) await page.screenshot({ path: `${shots}/after-randomize.png`, fullPage: true });
+  assert.deepEqual(errors, []);
+  console.log('ok  controls, waveform, favicon, no audio requests or console/page/HTTP errors', page.url());
+} finally {
+  if (errors.length) console.error(errors);
+  await browser.close();
+}

@@ -151,3 +151,13 @@ test('peakAmplitude: 0 for silence, 1 for a full-scale sample', () => {
   assert.equal(peakAmplitude(new Float32Array([0, 0, 0])), 0);
   assert.equal(peakAmplitude(new Float32Array([0.2, -1, 0.5])), 1);
 });
+
+test('oversized envelopes fit all stages and release to zero before playback stops', () => {
+  const env = { attack: 0.2, decay: 0.2, sustain: 0.6, release: 0.2 };
+  const duration = 0.03;
+  assert.ok(Math.abs(adsrGainAt(0.01, env, duration) - 1) < 1e-9);
+  assert.ok(Math.abs(adsrGainAt(0.025, env, duration) - 0.3) < 1e-9);
+  assert.equal(adsrGainAt(duration, env, duration), 0);
+  const samples = renderBuffer({ ...env, duration, frequency: 440, waveform: 'square' });
+  assert.ok(Math.abs(samples.at(-1)) < 0.002);
+});

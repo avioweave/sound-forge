@@ -53,6 +53,8 @@
   }
   .preset-btn {
     flex: 1 1 140px;
+    min-width: 0;
+    overflow-wrap: anywhere;
     background: #121f32;
     border: 1px solid #243752;
     border-radius: 10px;
@@ -75,8 +77,9 @@
     margin-bottom: 14px;
   }
 
-  .controls { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; margin-bottom: 14px; }
+  .controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 18px; margin-bottom: 14px; }
   .control { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: #9fb3cc; }
+  .control > div { display: flex; justify-content: space-between; gap: 6px; }
   .control output { color: #e8f1ff; font-variant-numeric: tabular-nums; }
   .control input[type="range"] { width: 100%; }
   .control select {
@@ -94,7 +97,8 @@
     font-size: 0.9rem;
   }
   .transport button:hover, .exports button:hover { background: #1c3c5c; }
-  .transport button.randomize { background: #2a1c4a; border-color: #5533a0; margin-left: auto; }
+  #playBtn { margin-right: auto; }
+  .transport button.randomize { background: #2a1c4a; border-color: #5533a0; }
   .transport button.randomize:hover { background: #371f63; }
 
   .exports { display: flex; gap: 10px; flex-wrap: wrap; }
@@ -112,23 +116,26 @@
   .log div { padding: 1px 0; }
   footer { margin-top: 18px; font-size: 0.75rem; color: #5d7290; max-width: 760px; text-align: center; }
   footer a { color: #6fb6ff; }
+  @media (max-width: 480px) {
+    .panel { padding: 12px; }
+    .transport, .exports { gap: 6px; }
+    .transport button, .exports button { padding: 8px; font-size: 0.82rem; }
+    .preset-btn { flex-basis: 42%; padding: 8px; }
+  }
 </style>
 </head>
 <body>
   <header>
     <h1>AvioWeave Sound Forge</h1>
-    <p>An sfxr/bfxr-style parametric sound-effects generator, re-tuned for aviation/sim mechanical
-    sounds — switch clicks, dial detents, mechanical clunks, servo whines, and warning tones — the
-    kind of thing <a href="https://github.com/avioweave/sounds">Sounds</a> needs but is hard to
-    license or record well. Pick a preset, tweak the sliders, then export a WAV or a catalog entry.</p>
+    <p>Design sound effects for flight simulators, games and interfaces.
+    Pick a preset and adjust the controls. Use <strong>Mutate</strong> for a small variation
+    or <strong>Randomize</strong> for a new sound.</p>
   </header>
 
   <div class="notice">
-    <strong>Audio provenance:</strong> every sound here is synthesized live by the Web Audio API
-    (oscillators + a one-pole filter) — no sample playback, no third-party or unaudited audio
-    files anywhere in this repo. The exact same pure render function that drives this live preview
-    (<code>src/synth.js</code>) also renders the buffer behind the WAV export, so what you hear is
-    exactly what gets exported.
+    Sound Forge synthesizes each sound locally without recorded samples.
+    Play and Export WAV use the same 44.1 kHz audio. Export catalog JSON saves
+    the parameters and noise seed so you can recreate the sound with the library.
   </div>
 
   <div class="layout">
@@ -137,12 +144,13 @@
 
       <canvas id="viz" width="900" height="120"></canvas>
 
-      <div class="controls" id="controls"></div>
-
       <div class="transport">
         <button id="playBtn" type="button">▶ Play</button>
+        <button id="mutateBtn" type="button">Mutate</button>
         <button class="randomize" id="randomizeBtn" type="button">🎲 Randomize</button>
       </div>
+
+      <div class="controls" id="controls"></div>
 
       <div class="exports">
         <button id="exportWavBtn" type="button">⬇ Export WAV</button>
@@ -155,9 +163,8 @@
 
   <footer>
     Part of the <a href="https://github.com/avioweave">AvioWeave</a> family. Library source:
-    <a href="https://github.com/avioweave/sound-forge">avioweave/sound-forge</a> — MIT. Generated
-    sounds are meant for the sibling <a href="https://github.com/avioweave/sounds">Sounds</a>
-    library's catalog.
+    <a href="https://github.com/avioweave/sound-forge">avioweave/sound-forge</a> — MIT.
+    Related library: <a href="https://github.com/avioweave/sounds">Sounds</a>.
   </footer>
 
   <script type="module" src="./demo.js"></script>

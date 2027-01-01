@@ -1,11 +1,6 @@
-// Shapes a preset/params object into the catalog-entry JSON that the
-// sibling `Sounds` repo (avioweave/sounds) is meant to ingest. Sounds has
-// no committed schema of its own yet (it's still vision-stage — see its
-// README), so this is sound-forge's own PROPOSED shape: a flat, versioned
-// record with everything needed to regenerate the exact same sound again
-// (full params + sampleRate), not just an opaque audio file reference.
-// When Sounds publishes a real schema, reconcile this against it rather
-// than assuming it will match.
+// Sound Forge's own versioned recipe format. The sibling Sounds library
+// defines its catalog in JavaScript. Integrating a recipe there requires
+// an adapter or a build function.
 
 export const CATALOG_SCHEMA_VERSION = 1;
 
@@ -30,8 +25,7 @@ export function toCatalogEntry({ id, name, category, params, sampleRate = 44100,
   };
 }
 
-/** Serialize one or more entries as the pretty-printed JSON file sound-forge
- * hands off for a human to drop into Sounds' own catalog directory. */
+/** Serialize one or more recipes as a pretty-printed JSON file. */
 export function toCatalogFile(entries) {
   const list = Array.isArray(entries) ? entries : [entries];
   return JSON.stringify({ schemaVersion: CATALOG_SCHEMA_VERSION, sounds: list }, null, 2);

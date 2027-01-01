@@ -1,7 +1,7 @@
 {
   "name": "@avioweave/sound-forge",
   "version": "0.1.0",
-  "description": "AvioWeave Sound Forge. A browser sound-effects generator in the spirit of sfxr/bfxr, re-tuned for aviation/sim mechanical sounds (switch clicks, dial detents, clunks, servo whines, warning tones). Exports WAV and a proposed Sounds catalog JSON entry. Part of the AvioWeave family.",
+  "description": "An sfxr-style browser synth for aviation, game and interface sound effects. Exports WAV and reproducible Sound Forge JSON recipes.",
   "type": "module",
   "main": "src/index.js",
   "exports": {
@@ -31,5 +31,8 @@
     "type": "git",
     "url": "git+https://github.com/avioweave/sound-forge.git"
   },
-  "homepage": "https://avioweave.github.io/sound-forge/"
+  "homepage": "https://avioweave.github.io/sound-forge/",
+  "devDependencies": {
+    "playwright": "^1.65.1"
+  }
 }

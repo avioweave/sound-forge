@@ -1,6 +1,4 @@
-// Named parameter presets for the aviation/sim mechanical sounds this tool
-// targets (per the README's vision list), each a starting point meant to be
-// nudged with the sliders rather than used byte-for-byte forever.
+// Starting points for aviation, game and interface effects.
 
 export const PRESETS = [
   {
@@ -135,6 +133,84 @@ export const PRESETS = [
       filterHz: 2600,
       noiseMix: 0.1,
       seed: 707,
+    },
+  },
+  {
+    id: 'jump',
+    name: 'Jump',
+    category: 'game',
+    description: 'A quick upward spring with a soft landing.',
+    params: {
+      waveform: 'triangle', frequency: 210, duration: 0.24,
+      attack: 0.005, decay: 0.04, sustain: 0.75, release: 0.11,
+      sweepHz: 480, filterHz: 3400, noiseMix: 0, seed: 808,
+    },
+  },
+  {
+    id: 'hit',
+    name: 'Hit',
+    category: 'game',
+    description: 'A sharp crack over a descending low punch.',
+    params: {
+      waveform: 'square', frequency: 180, duration: 0.13,
+      attack: 0.001, decay: 0.045, sustain: 0.3, release: 0.08,
+      sweepHz: -140, filterHz: 2800, noiseMix: 0.55, seed: 909,
+    },
+  },
+  {
+    id: 'explosion',
+    name: 'Explosion',
+    category: 'game',
+    description: 'A low boom and a long, grainy rumble.',
+    params: {
+      waveform: 'sine', frequency: 96, duration: 0.98,
+      attack: 0.003, decay: 0.49, sustain: 0.32, release: 0.48,
+      sweepHz: -70, filterHz: 950, noiseMix: 0.76, seed: 1010,
+    },
+  },
+  {
+    id: 'powerup',
+    name: 'Power-up',
+    category: 'game',
+    description: 'A rising buzz with a fast pitch shimmer.',
+    params: {
+      waveform: 'sawtooth', frequency: 260, duration: 0.66,
+      attack: 0.035, decay: 0.09, sustain: 0.7, release: 0.18,
+      sweepHz: 900, vibratoHz: 14, vibratoDepth: 0.06,
+      filterHz: 4400, noiseMix: 0, seed: 1111,
+    },
+  },
+  {
+    id: 'coin',
+    name: 'Coin / pickup',
+    category: 'game',
+    description: 'A bright upward ping with a short ringing tail.',
+    params: {
+      waveform: 'sine', frequency: 1200, duration: 0.18,
+      attack: 0.002, decay: 0.05, sustain: 0.42, release: 0.12,
+      sweepHz: 600, filterHz: 0, noiseMix: 0, seed: 1212,
+    },
+  },
+  {
+    id: 'laser',
+    name: 'Laser',
+    category: 'game',
+    description: 'A bright pulse that drops rapidly in pitch.',
+    params: {
+      waveform: 'square', frequency: 1120, duration: 0.28,
+      attack: 0.002, decay: 0.07, sustain: 0.45, release: 0.16,
+      sweepHz: -1000, filterHz: 3600, noiseMix: 0.04, seed: 1313,
+    },
+  },
+  {
+    id: 'ui-click',
+    name: 'UI click',
+    category: 'interface',
+    description: 'A short, clean tick for button feedback.',
+    params: {
+      waveform: 'sine', frequency: 840, duration: 0.035,
+      attack: 0.001, decay: 0.012, sustain: 0.22, release: 0.022,
+      sweepHz: -220, filterHz: 4500, noiseMix: 0.03, seed: 1414,
     },
   },
 ];
