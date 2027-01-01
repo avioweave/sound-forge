@@ -37,3 +37,25 @@ listening assessment or a check of physical speaker output.
 
 The JSON is a Sound Forge recipe. The sibling Sounds catalog uses JavaScript build
 functions. Direct import there would require integration work in that library.
+
+## Cross-repo audit addendum (sounds / sound-forge / airwaves, 2027-01-01)
+
+Re-verified live: `npm test` (43/43) and `npm run test:browser` (16 checks against both
+`localhost` and the live Pages URL) pass cleanly. One flaky run during this pass timed out
+waiting for a `download` event mid-preset-loop; re-run with a longer timeout and in isolation
+confirmed every download actually fires in well under 100ms — the timeout was local machine
+contention (several `http.server` instances + concurrent npm installs running at once during
+this audit), not a product bug. No code change made for it.
+
+**Overlap:** this repo's `src/synth.js` is a deliberately AudioContext-free, pure sample-array
+renderer (so one function backs live preview, WAV export, and Node tests). `avioweave/sounds`'
+`src/engine.js` instead builds live `AudioContext` node graphs (native `BiquadFilterNode`,
+oscillator nodes) directly. Both are correct for what each needs, but the underlying *math*
+(oscillator waveform shapes, ADSR envelope curve) is conceptually the same in both places,
+re-implemented twice. Flagging as a possible future extraction (a shared, AudioContext-free
+waveform/envelope-math package) — not acted on without Lewis's sign-off, since it would touch
+both repos' tested internals. See `avioweave/sounds/AUDIT.md` for the fuller writeup.
+
+**Consumer adoption:** this repo is a generation tool, not something `parks`/`emergency-services`/
+`carnival` would import directly — no adoption gap applies to it directly. Checked anyway: none
+of those three repos reference `@avioweave/sound-forge` or `@avioweave/sounds`.
